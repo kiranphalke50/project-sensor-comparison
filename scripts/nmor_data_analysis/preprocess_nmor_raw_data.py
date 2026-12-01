@@ -48,19 +48,18 @@ base_folder = (
     else Path(r"T:\project-sensor_comparison")
 )
 
-# subject list
+# subject list - activate all dipoles after debugging
 subject_list = [
-    "sub-all",
+    # "sub-all",
     "sub-dipole9Hz",
-    "sub-dipole17Hz",
-    "sub-dipole32Hz",
-    "sub-dipole1kHz",
+    # "sub-dipole17Hz",
+    # "sub-dipole32Hz",
+    # "sub-dipole1kHz",
 ]
 
 
 def exp_func(t, a, b, c):
     return a * np.exp(-b * t) + c
-
 
 
 def remove_tms_exp_decay(epochs, fit_duration):
@@ -104,6 +103,7 @@ def remove_tms_exp_decay(epochs, fit_duration):
     n_success = 0
 
     for ep in range(data.shape[0]):
+        y_orig = data[ep, 0, :]  # original data for the epoch
         y = data[ep, 0, fit_idx]
 
         try:
@@ -141,11 +141,22 @@ def remove_tms_exp_decay(epochs, fit_duration):
             # debug
             # only if the script is run locally, not on BlueBEAR, to avoid plotting in a headless environment
             if not bluebear:
-                # plot the original data, fitted curve, and corrected data for the current epoch
+                # plot the original data, fitted curve, and corrected data for the fit window
                 plt.figure()
                 plt.plot(t_fit, y, label="Original")
                 plt.plot(t_fit, fit_curve, label="Fitted")
                 plt.plot(t_fit, data[ep, 0, fit_idx], label="Corrected")
+                plt.legend()
+                plt.show()
+
+                # plot the original data, fitted curve, and corrected data for the entire epoch
+                fitted_curve_for_entire_epoch = np.zeros_like(data[ep, 0, :])
+                fitted_curve_for_entire_epoch[fit_idx] = fit_curve
+                fitted_curve_for_entire_epoch[after_fit_idx:] = -offset  # extend the fitted curve to the rest of the epoch with the offset applied
+                plt.figure()
+                plt.plot(times, y_orig, label="Original")
+                plt.plot(times, fitted_curve_for_entire_epoch, label="Fitted")
+                plt.plot(times, data[ep, 0, :], label="Corrected")
                 plt.legend()
                 plt.show()
             # debug
@@ -230,6 +241,33 @@ def plot_raw_epochs_10x10(
     plt.close()
 
 
+def plot_single_epoch_with_average(epochs, title="Single Epochs with Average", plot_folder=None, filename="single_epochs_with_average"):
+    # Plot all single epochs with the averaged epoch overlaid in bold
+    single_epoch_data = epochs.get_data()[
+        :, 0, :
+    ]  # number of epochs x number of time points
+    averaged_epoch_data = epochs.average().get_data()  # 1 x number of time points
+    fig, ax = plt.subplots(figsize=(10, 6))
+    for epoch in single_epoch_data:
+        ax.plot(epochs.times, epoch * 1e15, color="lightgray", alpha=0.5)
+    ax.plot(
+        epochs.times,
+        averaged_epoch_data[0] * 1e15,
+        color="red",
+        linewidth=2,
+        label="Average",
+    )
+    ax.set_title(title)
+    ax.set_xlabel("Time (s)")
+    ax.set_ylabel("Amplitude (fT)")
+    plt.axis("tight")
+    plt.legend()
+
+    # save the plot in the subject output folder
+    plt.savefig(plot_folder / f"{filename}.png")
+    plt.close()
+
+
 # input/output paths
 # input : base/data/subject/meg/**dipoleOnly*_raw.fif or base/data/subject/meg/**dipoleTMS*_raw.fif
 # output : base/derivatives/subject/evoked_response and base/derivatives/subject/figures
@@ -294,30 +332,12 @@ for subject in subject_list:
         )
 
         # Plot all single epochs with the averaged epoch overlaid in bold
-        single_epoch_data = tms_epochs_orig.get_data()[
-            :, 0, :
-        ]  # number of epochs x number of time points
-        averaged_epoch_data = tms_evoked_orig.get_data()  # 1 x number of time points
-        fig, ax = plt.subplots(figsize=(10, 6))
-        for epoch in single_epoch_data:
-            ax.plot(tms_epochs_orig.times, epoch * 1e15, color="lightgray", alpha=0.5)
-        ax.plot(
-            tms_epochs_orig.times,
-            averaged_epoch_data[0] * 1e15,
-            color="red",
-            linewidth=2,
-            label="Average",
+        plot_single_epoch_with_average(
+            tms_epochs_orig,
+            title="Single Epochs with Average - Uncorrected, uncropped, unfiltered",
+            plot_folder=plot_folder,
+            filename=f"{meg_data_filename}_single_epochs_with_evoked_orig"
         )
-        ax.set_title("TMS Evoked Response - Single Epochs with Average")
-        ax.set_xlabel("Time (s)")
-        ax.set_ylabel("Amplitude (fT)")
-        plt.axis("tight")
-        plt.legend()
-        # plt.show()
-
-        # save the plot in the subject output folder
-        plt.savefig(plot_folder / f"{meg_data_filename}_single_epochs_with_evoked.png")
-        plt.close()
 
         # plot all epochs in 10x10 grid to see the TMS pulse clearly
         plot_raw_epochs_10x10(
@@ -408,6 +428,22 @@ for subject in subject_list:
         )
         plt.close()
 
+        # plot all single epochs after exponential decay correction with the averaged epoch overlaid in bold (first 50msec)
+        plot_single_epoch_with_average(
+            tms_epochs_exp_corrected.copy().crop(tmin=TMS_MASK_END, tmax=TMS_MASK_END+50e-3, include_tmax=True),
+            title=f"Single Epochs with Average - Exponential Decay Corrected - {TMS_MASK_END}-{TMS_MASK_END+50e-3}sec",
+            plot_folder=plot_folder,
+            filename=f"{meg_data_filename}_single_epochs_with_evoked_expcorrected_zoomed"
+        )
+
+        # plot all single epochs after exponential decay correction with the averaged epoch overlaid in bold (entire epoch)
+        plot_single_epoch_with_average(
+            tms_epochs_exp_corrected.copy().crop(tmin=TMS_MASK_END, tmax=EPOCH_END, include_tmax=True),
+            title=f"Single Epochs with Average - Exponential Decay Corrected - {TMS_MASK_END}-{EPOCH_END}sec",
+            plot_folder=plot_folder,
+            filename=f"{meg_data_filename}_single_epochs_with_evoked_expcorrected"
+        )
+
         # 10x10 plot : plot the epochs after exponential decay correction in a 10x10 grid to see how the TMS pulse looks like after correction
         plot_raw_epochs_10x10(
             tms_epochs_exp_corrected,
@@ -420,8 +456,8 @@ for subject in subject_list:
         plot_raw_epochs_10x10(
             tms_epochs_exp_corrected,
             tmin=TMS_MASK_END,
-            tmax=TMS_MASK_END+200e-3,  # plot only the first 200ms after TMS masking to see the post-TMS period clearly
-            title=f"Single epochs After TMS masking and Exponential Decay Correction : {TMS_MASK_END}-{TMS_MASK_END+200e-3}sec",
+            tmax=TMS_MASK_END+50e-3,  # plot only the first 200ms after TMS masking to see the post-TMS period clearly
+            title=f"Single epochs After TMS masking and Exponential Decay Correction : {TMS_MASK_END}-{TMS_MASK_END+50e-3}sec",
             plot_folder=plot_folder,
             filename=f"expcorrected_epochs_zoomed_{meg_data_filename}"
         )
