@@ -39,6 +39,7 @@ INTERPOLATION_END = (
 DETRENDING_POLY_ORDER = 2  # order of polynomial for detrending
 FMIN_TFR = 3  # Hz - minimum frequency for TFR analysis
 FMAX_TFR = 40  # Hz - maximum frequency for TFR analysis
+CHANNEL_ID = 0 # channel_idx=0 corresponds to "gradiometer" channel
 
 # project folder (check if the BLUEBEAR environment variable is set to 1, only set when calling the script from .sh script on BlueBEAR)
 bluebear = os.environ.get("BLUEBEAR", "0") == "1"
@@ -62,7 +63,7 @@ def exp_func(t, a, b, c):
     return a * np.exp(-b * t) + c
 
 
-def remove_tms_exp_decay(epochs, fit_duration):
+def remove_tms_exp_decay(epochs, c_id=CHANNEL_ID, fit_duration=TMS_EXP_FIT_DURATION):
     """
     Fit and remove TMS exponential decay artefact.
 
@@ -70,6 +71,9 @@ def remove_tms_exp_decay(epochs, fit_duration):
     ----------
     epochs : mne.Epochs
         Epochs after TMS pulse masking.
+    
+    c_id : int
+        Channel index to use for fitting the exponential decay function. Default is 0 (first channel).
 
     fit_duration : float
         Duration of the TMS artefact to fit the exponential decay function, in seconds.
@@ -103,8 +107,8 @@ def remove_tms_exp_decay(epochs, fit_duration):
     n_success = 0
 
     for ep in range(data.shape[0]):
-        y_orig = data[ep, 0, :]  # original data for the epoch
-        y = data[ep, 0, fit_idx]
+        y_orig = data[ep, c_id, :]  # original data for the epoch
+        y = data[ep, c_id, fit_idx]
 
         try:
             p0 = (
@@ -123,11 +127,11 @@ def remove_tms_exp_decay(epochs, fit_duration):
 
             fit_curve = exp_func(t_fit, *popt)
             # subtract the fitted exponential decay from the original data in the fit window
-            data[ep, 0, fit_idx] -= fit_curve
+            data[ep, c_id, fit_idx] -= fit_curve
 
             # adjust the offset of the data after the fit window to match the last value of the corrected fit window
-            offset = data[ep, 0, end_fit_idx] - data[ep, 0, after_fit_idx]
-            data[ep, 0, after_fit_idx:] += offset
+            offset = data[ep, c_id, end_fit_idx] - data[ep, c_id, after_fit_idx]
+            data[ep, c_id, after_fit_idx:] += offset
 
             # calculate fit quality metric
             residuals = y - fit_curve
@@ -169,7 +173,7 @@ def remove_tms_exp_decay(epochs, fit_duration):
     return epochs_corrected, exp_fit_r2, exp_fit_tau
 
 
-def poly_detrend_epochs(epochs, order=2):
+def poly_detrend_epochs(epochs, order=2, c_id=0):
     """Detrend each epoch/channel with a polynomial fit of given order."""
     data = epochs.get_data()  # (n_epochs, n_channels, n_times)
     times = epochs.times
@@ -178,11 +182,11 @@ def poly_detrend_epochs(epochs, order=2):
     detrended = np.empty_like(data)
 
     for ep in range(data.shape[0]):
-        y = data[ep, 0, :]  # assuming single channel data
+        y = data[ep, c_id, :]  # assuming single channel data
         # fit polynomial of given order
         coeffs = np.polyfit(t, y, order)
         trend = np.polyval(coeffs, t)
-        detrended[ep, 0, :] = y - trend
+        detrended[ep, c_id, :] = y - trend
 
     # put back into Epochs object
     epochs_detrended = epochs.copy()
@@ -197,8 +201,9 @@ def interpolate_epochs(pre_mask_data, post_mask_data):
 
 def plot_raw_epochs_10x10(
     epochs,
-    tmin,
-    tmax,
+    c_id=CHANNEL_ID,
+    tmin=0,
+    tmax=0,
     title="Raw Epochs",
     plot_folder=None,
     filename="raw_epochs",
@@ -214,7 +219,7 @@ def plot_raw_epochs_10x10(
             idx = i * n_cols + j
             if idx < n_epochs:
                 axes[i, j].plot(
-                    cropped_epochs.times, cropped_epochs.get_data()[idx, 0, :] * 1e15
+                    cropped_epochs.times, cropped_epochs.get_data()[idx, c_id, :] * 1e15
                 )
                 axes[i, j].axis("tight")
                 # suppress labels and ticks for bigger plots
@@ -241,10 +246,10 @@ def plot_raw_epochs_10x10(
     plt.close()
 
 
-def plot_single_epoch_with_average(epochs, title="Single Epochs with Average", plot_folder=None, filename="single_epochs_with_average"):
+def plot_single_epoch_with_average(epochs, c_id=CHANNEL_ID, title="Single Epochs with Average", plot_folder=None, filename="single_epochs_with_average"):
     # Plot all single epochs with the averaged epoch overlaid in bold
     single_epoch_data = epochs.get_data()[
-        :, 0, :
+        :, c_id, :
     ]  # number of epochs x number of time points
     averaged_epoch_data = epochs.average().get_data()  # 1 x number of time points
     fig, ax = plt.subplots(figsize=(10, 6))
@@ -269,7 +274,7 @@ def plot_single_epoch_with_average(epochs, title="Single Epochs with Average", p
 
 
 # input/output paths
-# input : base/data/subject/meg/**dipoleOnly*_raw.fif or base/data/subject/meg/**dipoleTMS*_raw.fif
+# input : base/data/subject/meg/**dipoleTMS*nmor*_raw.fif
 # output : base/derivatives/subject/evoked_response and base/derivatives/subject/figures
 for subject in subject_list:
     subject_meg_folder = base_folder / "data" / subject / "meg"
@@ -280,11 +285,11 @@ for subject in subject_list:
         print(f"Subject meg folder does not exist: {subject_meg_folder}")
         continue
 
-    # look for files containing "dipoleTMS" in the filename and ending with "_raw.fif"
-    meg_data_files = list(subject_meg_folder.glob("*dipoleTMS*_raw.fif"))
+    # look for files containing "dipoleTMS" and "nmor" in the filename and ending with "_raw.fif"
+    meg_data_files = list(subject_meg_folder.glob("*dipoleTMS*nmor*_raw.fif"))
 
     if not meg_data_files:
-        print(f"No dipoleOnly or dipoleTMS MEG files found for subject: {subject}")
+        print(f"No nmor dipoleTMS MEG files found for subject: {subject}")
         continue
 
     # process all the MEG files for the subject
@@ -334,6 +339,7 @@ for subject in subject_list:
         # Plot all single epochs with the averaged epoch overlaid in bold
         plot_single_epoch_with_average(
             tms_epochs_orig,
+            c_id=CHANNEL_ID,
             title="Single Epochs with Average - Uncorrected, uncropped, unfiltered",
             plot_folder=plot_folder,
             filename=f"{meg_data_filename}_single_epochs_with_evoked_orig"
@@ -342,6 +348,7 @@ for subject in subject_list:
         # plot all epochs in 10x10 grid to see the TMS pulse clearly
         plot_raw_epochs_10x10(
             tms_epochs_orig,
+            c_id=CHANNEL_ID,
             tmin=EPOCH_START,
             tmax=0.1,
             title="TMS Pulse",
@@ -354,7 +361,7 @@ for subject in subject_list:
         # but without masking too much of the dipole signal (which is expected to start around 10ms after the TMS pulse)
         tms_peak_times = []
         single_epoch_data = tms_epochs_orig.get_data()[
-            :, 0, :
+            :, CHANNEL_ID, :
         ]  # number of epochs x number of time points
         for epoch in single_epoch_data:
             peak_idx = np.argmax(np.abs(epoch))
@@ -387,7 +394,7 @@ for subject in subject_list:
         # fit exponential decay function to the TMS artefact and subtract it from the data
         # NOTE : only pass masked epochs to the exp correction function because the first sample should be the one after the masked TMS pulse
         tms_epochs_exp_corrected, exp_fit_r2, exp_fit_tau = remove_tms_exp_decay(
-            tms_epochs_orig_masked, fit_duration=TMS_EXP_FIT_DURATION)
+            tms_epochs_orig_masked, c_id=CHANNEL_ID, fit_duration=TMS_EXP_FIT_DURATION)
         tms_evoked_exp_corrected = tms_epochs_exp_corrected.average()
         tms_epochs_exp_corrected.save(
             evoked_response_folder
@@ -431,6 +438,7 @@ for subject in subject_list:
         # plot all single epochs after exponential decay correction with the averaged epoch overlaid in bold (first 50msec)
         plot_single_epoch_with_average(
             tms_epochs_exp_corrected.copy().crop(tmin=TMS_MASK_END, tmax=TMS_MASK_END+50e-3, include_tmax=True),
+            c_id=CHANNEL_ID,
             title=f"Single Epochs with Average - Exponential Decay Corrected - {TMS_MASK_END}-{TMS_MASK_END+50e-3}sec",
             plot_folder=plot_folder,
             filename=f"{meg_data_filename}_single_epochs_with_evoked_expcorrected_zoomed"
@@ -439,6 +447,7 @@ for subject in subject_list:
         # plot all single epochs after exponential decay correction with the averaged epoch overlaid in bold (entire epoch)
         plot_single_epoch_with_average(
             tms_epochs_exp_corrected.copy().crop(tmin=TMS_MASK_END, tmax=EPOCH_END, include_tmax=True),
+            c_id=CHANNEL_ID,
             title=f"Single Epochs with Average - Exponential Decay Corrected - {TMS_MASK_END}-{EPOCH_END}sec",
             plot_folder=plot_folder,
             filename=f"{meg_data_filename}_single_epochs_with_evoked_expcorrected"
@@ -447,6 +456,7 @@ for subject in subject_list:
         # 10x10 plot : plot the epochs after exponential decay correction in a 10x10 grid to see how the TMS pulse looks like after correction
         plot_raw_epochs_10x10(
             tms_epochs_exp_corrected,
+            c_id=CHANNEL_ID,
             tmin=TMS_MASK_END+0.001,
             tmax=EPOCH_END,
             title=f"Single epochs After TMS masking and Exponential Decay Correction : {TMS_MASK_END}-{EPOCH_END}sec",
@@ -455,6 +465,7 @@ for subject in subject_list:
         )
         plot_raw_epochs_10x10(
             tms_epochs_exp_corrected,
+            c_id=CHANNEL_ID,
             tmin=TMS_MASK_END,
             tmax=TMS_MASK_END+50e-3,  # plot only the first 200ms after TMS masking to see the post-TMS period clearly
             title=f"Single epochs After TMS masking and Exponential Decay Correction : {TMS_MASK_END}-{TMS_MASK_END+50e-3}sec",
@@ -464,7 +475,7 @@ for subject in subject_list:
 
         # fit polynomial of order DETRENDING_POLY_ORDER to the data and subtract it from the data
         tms_epochs_detrended = poly_detrend_epochs(
-            tms_epochs_exp_corrected, order=DETRENDING_POLY_ORDER
+            tms_epochs_exp_corrected, order=DETRENDING_POLY_ORDER, c_id=CHANNEL_ID
         )
         tms_evoked_detrended = tms_epochs_detrended.average()
         tms_epochs_detrended.save(
@@ -485,8 +496,8 @@ for subject in subject_list:
         # interpolation_times_post_tms_mask = (tms_epochs_orig.times > TMS_MASK_END) & (
         #     tms_epochs_orig.times <= INTERPOLATION_END
         # )
-        # epoch_orig_pre_tms_mask = tms_epochs_orig.get_data()[:, 0, interpolation_times_pre_tms_mask]
-        # epoch_orig_post_tms_mask = tms_epochs_detrended.get_data()[:, 0, interpolation_times_post_tms_mask]
+        # epoch_orig_pre_tms_mask = tms_epochs_orig.get_data()[:, CHANNEL_ID, interpolation_times_pre_tms_mask]
+        # epoch_orig_post_tms_mask = tms_epochs_detrended.get_data()[:, CHANNEL_ID, interpolation_times_post_tms_mask]
         # tms_epochs_interpolated = tms_epochs_orig.copy()
 
         # filter the evoked response between 3-40Hz to see how the TMS clicks look like in the frequency range of interest
