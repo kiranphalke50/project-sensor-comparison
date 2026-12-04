@@ -21,7 +21,7 @@ P1 = 50
 scal_fac = round(-299 * P1 ** (-0.779), 2)
 
 # Define the list of target strings used to import the corresponding csv file
-target_strings = ["stream_shift_avg", "trigin1_avg", "auxin0_avg"]
+target_strings = ["stream_shift_avg", "trigin1_avg", "auxin0_avg", "auxin1_avg"]
 
 # %% helper functions
 
@@ -63,6 +63,10 @@ def load_data(base_dir, target_strings):
 # Function to scale and convert data from a pandas DataFrame to a numpy array
 # Only scale data if a scale factor is provided (to convert shift data to field data)
 def scale_and_convert(entry, scale_factor=None):
+    # if the entry is None, return None to avoid processing
+    if entry["data"] is None:
+        return {"data": None, "header": None}
+
     data_np = entry["data"].to_numpy(dtype="float64")  # Convert data to NumPy array
     if scale_factor is not None:  # Only scale if a scale factor is provided
         data_np[:, 2] *= (
@@ -109,18 +113,26 @@ def remove_repd_timestamps(
 
 # --- Build Raw object ---
 def build_raw(data_dict, ch_names, ch_types, sfreq):
+    # First, remove the entries from ch_names and ch_types whose corresponding data is None in data_dict
+    valid_ch_names = []
+    valid_ch_types = []
+    for ch, ch_type in zip(ch_names, ch_types):
+        if data_dict[ch]["data"] is not None:
+            valid_ch_names.append(ch)
+            valid_ch_types.append(ch_type)
+
     # Extract the signal (3rd column) for each channel
-    channel_signals = [data_dict[ch]["data"][:, 2] for ch in ch_names]
+    channel_signals = [data_dict[ch]["data"][:, 2] for ch in valid_ch_names]
 
     # Get original lengths for reporting
-    original_lengths = {ch: data_dict[ch]["data"].shape[0] for ch in ch_names}
+    original_lengths = {ch: data_dict[ch]["data"].shape[0] for ch in valid_ch_names}
 
     # Find the minimum length across all channels
     min_len = min(original_lengths.values())
 
     # Truncate all signals to the minimum length, printing how many values are truncated
     truncated_signals = []
-    for ch, sig in zip(ch_names, channel_signals):
+    for ch, sig in zip(valid_ch_names, channel_signals):
         n_truncated = len(sig) - min_len
         if n_truncated > 0:
             print(
@@ -132,7 +144,7 @@ def build_raw(data_dict, ch_names, ch_types, sfreq):
     data = np.vstack(truncated_signals)
 
     # Create MNE info structure
-    info = mne.create_info(ch_names=ch_names, sfreq=sfreq, ch_types=ch_types)
+    info = mne.create_info(ch_names=valid_ch_names, sfreq=sfreq, ch_types=valid_ch_types)
 
     # Return the Raw object
     return mne.io.RawArray(data, info)
@@ -184,11 +196,14 @@ for subject in subject_list:
                 # The 'trigin1' data is processed without scaling in this case
                 "trigin1": scale_and_convert(extracted_files["trigin1_avg"]),
                 "auxin0": scale_and_convert(extracted_files["auxin0_avg"]),
+                "auxin1": scale_and_convert(extracted_files["auxin1_avg"])
             }
         }
 
         # Iterate through the data entries for this folder (shift_raw, B_field, trigin1)
         for entry in folder_data[run_folder_name].values():
+            if entry["data"] is None:
+                continue
             if "data" in entry:
                 # Clean duplicate timestamps in each data entry by calling the 'remove_repd_timestamps' function
                 # This ensures that we have unique and normalized timestamps for each data channel
@@ -213,8 +228,8 @@ for subject in subject_list:
         # We have now created a data structure, which can be used as is, or we can convert it to the fif format.
 
         # Channel names and types for MNE Raw object creation, we cast our gradiometer to the 'mag' channel for 'b' units
-        ch_names = ["B_field", "trigin1", "auxin0"]
-        ch_types = ["mag", "stim", "stim"]
+        ch_names = ["B_field", "trigin1", "auxin0", "auxin1"]
+        ch_types = ["mag", "stim", "stim", "stim"]  # 'mag' for B_field, 'stim' for triggers and auxiliary channels
 
         # Create the directory if it doesn't exist
         os.makedirs(fif_output_folder, exist_ok=True)
