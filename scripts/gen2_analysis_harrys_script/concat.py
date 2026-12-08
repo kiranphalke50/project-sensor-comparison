@@ -10,8 +10,16 @@ bluebear = os.environ.get("BLUEBEAR", "0") == "1"
 base_folder = Path(r"/rds/projects/k/kowalcau-tms-opm-meg/project-sensor_comparison/data") if bluebear else Path(r"T:\project-sensor_comparison\data")
 
 # subject list
-subject_list = ["sub-all", "sub-dipole9Hz", "sub-dipole17Hz", "sub-dipole32Hz", "sub-dipole1kHz"]
-
+subject_list = [
+    "sub-all",
+    "sub-dipole9Hz",
+    "sub-dipole17Hz",
+    "sub-dipole32Hz",
+    "sub-dipole67Hz",
+    "sub-dipole107Hz",
+    "sub-dipole209Hz",
+    "sub-dipole411Hz"
+]
 # input/output paths (input : base/data/subject/daq/runs, output : base/data/subject/daq/runs/concat)
 for subject in subject_list:
     subject_folder = base_folder / subject / "daq"
@@ -21,9 +29,6 @@ for subject in subject_list:
             continue
 
         print(f"Processing run folder: {run_input_folder}")
-
-        run_output_folder = run_input_folder / "concat"
-        os.makedirs(run_output_folder, exist_ok=True)
 
         # Group files by base name (excluding the numeric suffix)
         file_groups = defaultdict(list)
@@ -35,6 +40,8 @@ for subject in subject_list:
 
         # Process each group
         for base, files in file_groups.items():
+            run_output_folder = run_input_folder / "concat"
+            os.makedirs(run_output_folder, exist_ok=True)
             output_path = run_output_folder / f"{base}.csv"
             with open(output_path, "w", newline="", encoding="utf-8") as fout:
                 for i, fname in enumerate(sorted(files)):

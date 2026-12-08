@@ -12,8 +12,16 @@ bluebear = os.environ.get("BLUEBEAR", "0") == "1"
 base_folder = Path(r"/rds/projects/k/kowalcau-tms-opm-meg/project-sensor_comparison/data") if bluebear else Path(r"T:\project-sensor_comparison\data")
 
 # subject list
-subject_list = ["sub-all", "sub-dipole9Hz", "sub-dipole17Hz", "sub-dipole32Hz", "sub-dipole1kHz"]
-
+subject_list = [
+    "sub-all",
+    "sub-dipole9Hz",
+    "sub-dipole17Hz",
+    "sub-dipole32Hz",
+    "sub-dipole67Hz",
+    "sub-dipole107Hz",
+    "sub-dipole209Hz",
+    "sub-dipole411Hz"
+]
 # Scaling factor input, P value of PID on PLL
 P1 = 50
 
@@ -172,6 +180,11 @@ for subject in subject_list:
 
         # data is kept in the concat directory under each run folder
         run_concat_folder = run_input_folder / "concat"
+
+        # skip if the concat folder does not exist or is empty
+        if not run_concat_folder.exists() or not any(run_concat_folder.iterdir()):
+            print(f"Concat folder does not exist or is empty: {run_concat_folder}")
+            continue
 
         # Load the data from the concat directory, extracting relevant files based on the target strings.
         # This will return a dictionary with the 'data' and 'header' for each target string.
