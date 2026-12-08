@@ -33,8 +33,6 @@ def plot_raw_epochs_10x10(
                 axes[i, j].axis("off")
     plt.tight_layout()
     plt.suptitle(title)
-    if not bluebear:
-        plt.show()
 
     # save the plot in the subject output folder
     plt.savefig(
@@ -48,21 +46,24 @@ def plot_raw_epochs_10x10(
 def plot_single_epoch_with_average(
     epochs,
     c_id=0,
+    tmin=0,
+    tmax=0,
     title="Single Epochs with Average",
     plot_folder=None,
     filename="single_epochs_with_average",
     bluebear=False,
 ):
     # Plot all single epochs with the averaged epoch overlaid in bold
-    single_epoch_data = epochs.get_data()[
+    cropped_epochs = epochs.copy().crop(tmin=tmin, tmax=tmax, include_tmax=True)
+    single_epoch_data = cropped_epochs.get_data()[
         :, c_id, :
     ]  # number of epochs x number of time points
-    averaged_epoch_data = epochs.average().get_data()  # 1 x number of time points
+    averaged_epoch_data = cropped_epochs.average().get_data()  # 1 x number of time points
     fig, ax = plt.subplots(figsize=(10, 6))
     for epoch in single_epoch_data:
-        ax.plot(epochs.times, epoch * 1e15, color="lightgray", alpha=0.5)
+        ax.plot(cropped_epochs.times, epoch * 1e15, color="lightgray", alpha=0.5)
     ax.plot(
-        epochs.times,
+        cropped_epochs.times,
         averaged_epoch_data[0] * 1e15,
         color="red",
         linewidth=2,
@@ -73,9 +74,6 @@ def plot_single_epoch_with_average(
     ax.set_ylabel("Amplitude (fT)")
     plt.axis("tight")
     plt.legend()
-
-    if not bluebear:
-        plt.show()
 
     # save the plot in the subject output folder
     plt.savefig(plot_folder / f"{filename}.png")
