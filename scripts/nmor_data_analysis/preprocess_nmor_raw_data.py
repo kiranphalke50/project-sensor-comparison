@@ -114,14 +114,14 @@ for subject in subject_list:
         event_dict = {"tms_pulse": EVENT_ID}
 
         # Generate epochs from the raw data based on the events found, with a specified time window around each event
-        # Baseline correction is applied using the time window from 1.5 to 2.0 seconds after the event (because pre-TMS period is contaminated by TMS recharge artefact)
+        # Baseline correction is applied using the time window from 1.5 to 1.9 seconds after the event (because pre-TMS period is contaminated by TMS recharge artefact)
         epochs = mne.Epochs(
             raw,
             events,
             event_id=event_dict,
             tmin=EPOCH_START,
             tmax=EPOCH_END,
-            baseline=(1.5, 2.0),
+            baseline=(1.5, 1.9), # baseline correction applied to the post-TMS period, recharge delay set to 2sec so baseline is taken from 1.5-1.9sec after TMS pulse
             preload=True,
         )
         tms_epochs_orig = epochs["tms_pulse"]
