@@ -124,18 +124,21 @@ for subject_id in subject_list:
     plot_folder = base_folder / "derivatives" / subject_id / "comparison_plots"
     plot_folder.mkdir(parents=True, exist_ok=True)
 
-    # load epoched data for both nmor system
+    # load epoch files for both nmor and fieldline systems
     search_str_nmor = "*dipoleTMSwithPUC*nmor*epo.fif"
     file_nmor = list(epoch_folder.glob(search_str_nmor))[
-        0
+        1
     ]  # assuming only one file matches the search string
-    epoch_nmor = mne.read_epochs(file_nmor)
-
-    # load epoched data for fieldline system
     search_str_fieldline = "*dipoleTMSwithPUC*fieldline*epo.fif"
     file_fieldline = list(epoch_folder.glob(search_str_fieldline))[
-        0
+        1
     ]  # assuming only one file matches the search string
+
+    print(f"Loading nmor epoch file: {file_nmor}")
+    print(f"Loading fieldline epoch file: {file_fieldline}")
+    
+    # load epoched data for both nmor and fieldline systems
+    epoch_nmor = mne.read_epochs(file_nmor)
     epoch_fieldline = mne.read_epochs(file_fieldline)
 
     # load magnetometer channel data for both systems
