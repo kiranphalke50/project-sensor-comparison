@@ -20,12 +20,21 @@ subject_list = [
     "sub-dipole209Hz",
     "sub-dipole411Hz"
 ]
+
+# special keyword to find in the filename
+condition_keyword = "nmor4"
+
 # input/output paths (input : base/data/subject/daq/runs, output : base/data/subject/daq/runs/concat)
 for subject in subject_list:
     subject_folder = base_folder / subject / "daq"
 
     for run_input_folder in subject_folder.iterdir():
         if not run_input_folder.is_dir():
+            continue
+
+        # check if the folder name (daq files from zurich box) contains the special keyword
+        if condition_keyword not in run_input_folder.name:
+            print(f"Skipping run folder (does not contain '{condition_keyword}'): {run_input_folder}")
             continue
 
         print(f"Processing run folder: {run_input_folder}")

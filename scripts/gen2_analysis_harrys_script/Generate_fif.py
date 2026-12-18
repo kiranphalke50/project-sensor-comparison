@@ -23,7 +23,10 @@ subject_list = [
     "sub-dipole411Hz"
 ]
 # Scaling factor input, P value of PID on PLL
-P1 = 50
+P1 = 200
+
+# special keyword to find in the filename
+condition_keyword = "nmor4"
 
 # Compute the scaling factor
 scal_fac = round(-299 * P1 ** (-0.779), 2)
@@ -165,6 +168,11 @@ for subject in subject_list:
 
     for run_input_folder in Path(subject_folder / "daq").iterdir():
         if not run_input_folder.is_dir():
+            continue
+
+        # check if the folder name (daq files from zurich box) contains the special keyword
+        if condition_keyword not in run_input_folder.name:
+            print(f"Skipping run folder (does not contain '{condition_keyword}'): {run_input_folder}")
             continue
 
         print(f"Processing run folder: {run_input_folder}")

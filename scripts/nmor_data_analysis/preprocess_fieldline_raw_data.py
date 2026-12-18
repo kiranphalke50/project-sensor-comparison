@@ -55,6 +55,9 @@ subject_list = [
     "sub-dipole411Hz"
 ]
 
+# special keyword to find in the filename
+condition_keyword = "nmor4"
+
 # input/output paths
 # input : base/data/subject/meg/**dipoleTMS*fieldline*_raw.fif
 # output : base/derivatives/subject/evoked_response and base/derivatives/subject/figures
@@ -76,6 +79,11 @@ for subject in subject_list:
 
     # process all the MEG files for the subject
     for meg_data_file in meg_data_files:
+        # check if the MEG file contains the special keyword
+        if condition_keyword not in meg_data_file.name:
+            print(f"Skipping MEG data file (does not contain '{condition_keyword}'): {meg_data_file}")
+            continue
+
         print(f"Processing MEG data file: {meg_data_file}")
 
         # extract the filename without extension to use for output plot filename

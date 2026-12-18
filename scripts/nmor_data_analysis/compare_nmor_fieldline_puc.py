@@ -125,13 +125,13 @@ for subject_id in subject_list:
     plot_folder.mkdir(parents=True, exist_ok=True)
 
     # load epoch files for both nmor and fieldline systems
-    search_str_nmor = "*dipoleTMSwithPUC*nmor*epo.fif"
+    search_str_nmor = "*dipoleTMSwithPUC*nmor4*epo.fif"
     file_nmor = list(epoch_folder.glob(search_str_nmor))[
-        1
+        0
     ]  # assuming only one file matches the search string
     search_str_fieldline = "*dipoleTMSwithPUC*fieldline*epo.fif"
     file_fieldline = list(epoch_folder.glob(search_str_fieldline))[
-        1
+        0
     ]  # assuming only one file matches the search string
 
     print(f"Loading nmor epoch file: {file_nmor}")

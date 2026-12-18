@@ -32,10 +32,23 @@ FMAX_REPORTING_ASD = 48.0  # Hz, maximum frequency for reporting ASD
 # Load the TMS-OPM dataset (T:\project-sensor_comparison\pilot_data\sub-dipole9Hz_task-empty_acq-nmor11fs1_run-02_000\concat\mne_raw)
 # project folder (check if the BLUEBEAR environment variable is set to 1, only set when calling the script from .sh script on BlueBEAR)
 bluebear = os.environ.get("BLUEBEAR", "0") == "1"
-base_folder = Path(r"/rds/projects/k/kowalcau-tms-opm-meg/project-sensor_comparison") if bluebear else Path(r"T:\project-sensor_comparison")
+base_folder = (
+    Path(r"/rds/projects/k/kowalcau-tms-opm-meg/project-sensor_comparison")
+    if bluebear
+    else Path(r"T:\project-sensor_comparison")
+)
 
 # subject list
-subject_list = ["sub-all", "sub-dipole9Hz", "sub-dipole17Hz", "sub-dipole32Hz", "sub-dipole1kHz"]
+subject_list = [
+    "sub-all",
+    # "sub-dipole9Hz",
+    # "sub-dipole17Hz",
+    # "sub-dipole32Hz",
+    # "sub-dipole1kHz",
+]
+
+# special keyword to find in the filename
+condition_keyword = "nmor4"
 
 # input/output paths (input : base/data/subject/meg/**emptyroom*_raw.fif, output : base/derivatives/subject)
 for subject in subject_list:
@@ -56,6 +69,11 @@ for subject in subject_list:
 
     # Process all the empty room files for the subject
     for emptyroom_file in emptyroom_files:
+        # check if the emptyroom file contains the special keyword
+        if condition_keyword not in emptyroom_file.name:
+            print(f"Skipping emptyroom file (does not contain '{condition_keyword}'): {emptyroom_file}")
+            continue
+
         print(f"Processing emptyroom file: {emptyroom_file}")
 
         # extract the filename without extension to use for output plot filename
@@ -65,11 +83,17 @@ for subject in subject_list:
 
         # Create epochs of size 1 sec each
         events = mne.make_fixed_length_events(raw, duration=EPOCH_LENGTH)
-        epochs = mne.Epochs(raw, events, tmin=0, tmax=EPOCH_LENGTH, baseline=None, preload=True)
+        epochs = mne.Epochs(
+            raw, events, tmin=0, tmax=EPOCH_LENGTH, baseline=None, preload=True
+        )
 
         # Compute PSD
         spectrum = epochs.compute_psd(
-            method="welch", fmin=FMIN, fmax=FMAX, n_fft=int(raw.info["sfreq"]), picks="meg"
+            method="welch",
+            fmin=FMIN,
+            fmax=FMAX,
+            n_fft=int(raw.info["sfreq"]),
+            picks="meg",
         )
 
         psd, freqs = spectrum.get_data(return_freqs=True)

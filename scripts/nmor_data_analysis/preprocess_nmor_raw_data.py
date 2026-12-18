@@ -73,6 +73,8 @@ subject_list = [
     "sub-dipole411Hz"
 ]
 
+# special keyword to find in the filename
+condition_keyword = "nmor4"
 
 # input/output paths
 # input : base/data/subject/meg/**dipoleTMS*nmor*_raw.fif
@@ -95,6 +97,11 @@ for subject in subject_list:
 
     # process all the MEG files for the subject
     for meg_data_file in meg_data_files:
+        # check if the MEG file contains the special keyword
+        if condition_keyword not in meg_data_file.name:
+            print(f"Skipping MEG data file (does not contain '{condition_keyword}'): {meg_data_file}")
+            continue
+
         print(f"Processing MEG data file: {meg_data_file}")
 
         # extract the filename without extension to use for output plot filename
@@ -137,29 +144,29 @@ for subject in subject_list:
             overwrite=True,
         )
 
-        # # Plot all single epochs with the averaged epoch overlaid in bold
-        # plot_single_epoch_with_average(
-        #     tms_epochs_orig,
-        #     c_id=CHANNEL_ID,
-        #     tmin=EPOCH_START,
-        #     tmax=EPOCH_END,
-        #     title="Single Epochs with Average - Uncorrected, uncropped, unfiltered",
-        #     plot_folder=plot_folder,
-        #     filename=f"{meg_data_filename}_single_epochs_with_evoked_orig",
-        #     bluebear=bluebear,
-        # )
+        # Plot all single epochs with the averaged epoch overlaid in bold
+        plot_single_epoch_with_average(
+            tms_epochs_orig,
+            c_id=CHANNEL_ID,
+            tmin=EPOCH_START,
+            tmax=EPOCH_END,
+            title="Single Epochs with Average - Uncorrected, uncropped, unfiltered",
+            plot_folder=plot_folder,
+            filename=f"{meg_data_filename}_single_epochs_with_evoked_orig",
+            bluebear=bluebear,
+        )
 
-        # # plot all epochs in 10x10 grid to see the TMS pulse clearly
-        # plot_raw_epochs_10x10(
-        #     tms_epochs_orig,
-        #     c_id=CHANNEL_ID,
-        #     tmin=EPOCH_START,
-        #     tmax=0.1,
-        #     title="TMS Pulse",
-        #     plot_folder=plot_folder,
-        #     filename=f"raw_TMS_pulse_per_epoch_{meg_data_filename}",
-        #     bluebear=bluebear
-        # )
+        # plot all epochs in 10x10 grid to see the TMS pulse clearly
+        plot_raw_epochs_10x10(
+            tms_epochs_orig,
+            c_id=CHANNEL_ID,
+            tmin=EPOCH_START,
+            tmax=0.1,
+            title="TMS Pulse",
+            plot_folder=plot_folder,
+            filename=f"raw_TMS_pulse_per_epoch_{meg_data_filename}",
+            bluebear=bluebear
+        )
 
         # # Obtain peak of the TMS artefact in each epoch and plot a histogram (helpful in choosing the TMS_MASK_END time for masking the TMS pulse)
         # # TMS_MASK_END should be chosen such that the TMS pulse has entered its decay phase, and the peak of the TMS artefact should be within the masked region
